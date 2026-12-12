@@ -1,6 +1,6 @@
 # Peach Cal
 
-Personalized local events calendar for Atlanta ITP. See [PEACH_CAL.md](PEACH_CAL.md) for scope and product state.
+Personalized local events calendar for Atlanta ITP. See [PEACH_CAL.md](PEACH_CAL.md) for scope and product state, and [HACKATHON.md](HACKATHON.md) for the Build Day challenge, tracks and starter kit.
 
 ## Run it
 
