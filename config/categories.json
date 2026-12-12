@@ -5,6 +5,37 @@
   },
   "lookaheadDays": 60,
   "maxSourcesPerCategory": 15,
+  "civicSites": [
+    {
+      "name": "Atlanta City Council",
+      "url": "https://citycouncil.atlantaga.gov"
+    },
+    {
+      "name": "City of Atlanta",
+      "url": "https://www.atlantaga.gov"
+    },
+    {
+      "name": "Fulton County",
+      "url": "https://www.fultoncountyga.gov"
+    },
+    {
+      "name": "DeKalb County",
+      "url": "https://www.dekalbcountyga.gov"
+    },
+    {
+      "name": "City of Decatur",
+      "url": "https://www.decaturga.com"
+    },
+    {
+      "name": "City of Brookhaven",
+      "url": "https://www.brookhavenga.gov"
+    }
+  ],
+  "civicCrawl": {
+    "instructions": "Find upcoming public meetings, hearings and town halls with dates and times: council and commission meetings, zoning and planning hearings, neighborhood planning unit (NPU) meetings, and their agendas.",
+    "pagesPerSite": 8,
+    "maxAgendas": 8
+  },
   "categories": [
     {
       "id": "government",
@@ -15,7 +46,8 @@
         "Atlanta city council meeting schedule",
         "Atlanta public hearing zoning meeting NPU",
         "Decatur Brookhaven East Point city commission meeting town hall"
-      ]
+      ],
+      "civic": true
     },
     {
       "id": "tech",

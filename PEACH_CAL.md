@@ -12,7 +12,7 @@ _Update this section as the project moves. Everything below it is the scope._
 
 | Field | Value |
 |---|---|
-| Version | 0.3 (local prototype) |
+| Version | 0.4 (local prototype, civic-first) |
 | Phase | Prototype |
 | Last updated | 2026-12-12 |
 | Platform | Web application, run locally (`node server.js`, see README.md) |
@@ -38,6 +38,9 @@ Status values: `Not started` · `In design` · `In progress` · `Done` · `Block
 | 11 | Duplicate detection | Done | Name, date, time, location, organizer; merges source links |
 | 12 | Optional Claude integration | Not started | Feasibility unconfirmed; not in the prototype |
 | 13 | Manual preference selection | Done | Asked on first visit |
+| 14 | Civic site crawl | In progress | Tavily crawl of the sites in `civicSites`; built, needs a live run |
+| 15 | Plain-language civic details | In progress | What it is, why it matters, topics, whether you can speak; agendas read with Tavily extract. Built, needs a live run |
+| 16 | Civic-first layout | Done | "Your civic week" strip, civic events pinned first in each day, civic marker on calendar days |
 
 ### Decision log
 
@@ -47,6 +50,7 @@ Status values: `Not started` · `In design` · `In progress` · `Done` · `Block
 | 2026-12-12 | The app runs locally on the user's machine. | Requested for the prototype |
 | 2026-12-12 | No external dependencies or build step. | Nothing to install beyond Node.js |
 | 2026-12-12 | Sample events are shown until the first real discovery run. | The calendar is usable without API keys |
+| 2026-12-12 | Civic events come first: pinned in each day and summarized in a weekly strip. | Hackathon track "City Hall Decoded" (see HACKATHON.md) |
 
 ### Blockers and risks
 
