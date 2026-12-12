@@ -20,7 +20,8 @@ const state = {
   year: now.getFullYear(),
   month: now.getMonth(),
   selected: iso(now),
-  query: ''
+  query: '',
+  demo: null // set when the page is opened with ?demo
 };
 
 // ---------- helpers ----------
@@ -77,6 +78,10 @@ function safeUrl(value) {
   }
 }
 
+// "Today" for the calendar. The demo can move it so its events fit one month.
+const todayIso = () => state.demo?.anchor || iso(new Date());
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const category = (id) => state.categories.find((c) => c.id === id);
 const wantedIds = () => (state.prefs ? state.prefs.categories : state.categories.map((c) => c.id));
 
@@ -118,7 +123,15 @@ function openPrefs() {
     )
   );
   $('#prefs-keywords').value = prefs.keywords.join(', ');
-  $('#prefs').showModal();
+  const dialog = $('#prefs');
+  if (dialog.open) dialog.close();
+  // In the demo the interests sit in the sidebar, not in a pop-up, so the
+  // calendar stays visible while they are ticked.
+  dialog.classList.toggle('docked', Boolean(state.demo));
+  if (state.demo) {
+    $('#civic-week').before(dialog);
+    dialog.show();
+  } else dialog.showModal();
 }
 
 // ---------- filtering ----------
@@ -134,6 +147,7 @@ function visibleEvents({ ignoreSearch = false } = {}) {
   const q = ignoreSearch ? '' : state.query.trim().toLowerCase();
   return state.events
     .filter((e) => e.categories.some((c) => wanted.has(c)))
+    .filter((e) => !state.demo || state.demo.shown.has(e.id))
     .filter((e) => !q || [e.name, e.description, e.location, e.organizer].join(' ').toLowerCase().includes(q))
     .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
 }
@@ -154,8 +168,9 @@ function renderCivicWeek(events) {
   strip.hidden = !civicOn;
   if (!civicOn) return;
 
-  const start = iso(new Date());
-  const end = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6));
+  const start = todayIso();
+  const first = parseIso(start);
+  const end = iso(new Date(first.getFullYear(), first.getMonth(), first.getDate() + 6));
   const week = events.filter((e) => isCivic(e) && e.date >= start && e.date <= end);
   strip.replaceChildren(
     h('div', { class: 'civic-week-head' },
@@ -164,7 +179,7 @@ function renderCivicWeek(events) {
     ),
     week.length > 0 && h('div', { class: 'civic-week-list' },
       week.map((e) =>
-        h('button', { class: 'civic-item', onclick: () => selectDate(e.date) },
+        h('button', { class: state.demo?.fresh === e.id ? 'civic-item pop' : 'civic-item', onclick: () => selectDate(e.date) },
           h('span', { class: 'when' }, `${parseIso(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${formatTime(e.start_time)}`),
           h('strong', {}, e.name),
           e.civic?.why && h('span', { class: 'why' }, e.civic.why)
@@ -188,24 +203,25 @@ function renderCalendar(events) {
   for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'cell blank' }));
 
   const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
-  const today = iso(new Date());
+  const today = todayIso();
   for (let day = 1; day <= daysInMonth; day++) {
     const date = iso(new Date(state.year, state.month, day));
     const dayEvents = (byDate.get(date) || []).slice().sort(civicFirst);
     const wanted = wantedIds();
     const civicCount = dayEvents.filter(isCivic).length;
-    const colors = [...new Set(dayEvents.flatMap((e) => e.categories))].filter((id) => wanted.includes(id)).map((id) => category(id)?.color).filter(Boolean);
+    const dotIds = [...new Set(dayEvents.flatMap((e) => e.categories))].filter((id) => wanted.includes(id) && category(id));
     const weekend = [0, 6].includes(new Date(state.year, state.month, day).getDay());
-    const classes = ['cell', weekend && 'weekend', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events'].filter(Boolean).join(' ');
+    const fresh = state.demo?.fresh && dayEvents.find((e) => e.id === state.demo.fresh);
+    const classes = ['cell', fresh && 'flash', weekend && 'weekend', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events'].filter(Boolean).join(' ');
     const shown = dayEvents.slice(0, MAX_PILLS);
     const count = dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : '';
     const civicLabel = civicCount ? `, ${civicCount} civic` : '';
     cells.push(
       h('button', { class: classes, 'aria-label': `${formatDay(date)}${count ? ', ' + count : ''}${civicLabel}`, 'aria-pressed': String(date === state.selected), onclick: () => selectDate(date) },
         h('span', { class: 'num' }, day),
-        h('span', { class: 'dots' }, colors.map((color) => h('span', { class: 'dot', style: `background:${color}` }))),
+        h('span', { class: 'dots' }, dotIds.map((id) => h('span', { class: fresh && fresh.categories[0] === id ? 'dot pop' : 'dot', style: `background:${category(id).color}` }))),
         shown.map((e) =>
-          h('span', { class: isCivic(e) ? 'pill civic' : 'pill', style: `--c:${category(e.categories[0])?.color || 'var(--muted)'}` },
+          h('span', { class: ['pill', isCivic(e) && 'civic', state.demo?.fresh === e.id && 'pop'].filter(Boolean).join(' '), style: `--c:${category(e.categories[0])?.color || 'var(--muted)'}` },
             h('span', { class: 'pill-time' }, shortTime(e.start_time)), e.name)
         ),
         dayEvents.length > shown.length && h('span', { class: 'more' }, `+${dayEvents.length - shown.length} more`)
@@ -257,7 +273,8 @@ function eventCard(event) {
         const c = category(id);
         return c && h('span', { class: 'chip' }, h('span', { class: 'dot', style: `background:${c.color}` }), c.name);
       }),
-      h('span', { class: `chip status ${event.verification}` }, event.sample ? 'Sample' : VERIFICATION_LABELS[event.verification] || 'Unverified')
+      // The demo shows no status chip: its events are samples with no source to verify.
+      !state.demo && h('span', { class: `chip status ${event.verification}` }, event.sample ? 'Sample' : VERIFICATION_LABELS[event.verification] || 'Unverified')
     ),
     links.length > 0 && h('div', { class: 'links' }, links)
   );
@@ -355,6 +372,61 @@ async function pollDiscovery() {
   await refreshStatus();
 }
 
+// ---------- demo ----------
+// Opened with ?demo. The calendar starts empty on sample events and looks
+// like the normal app: the presenter ticks an interest and its events land on
+// the calendar one by one. Nothing is saved; reload without ?demo to leave.
+
+const DEMO_EVENT_GAP = 240; // ms between events appearing
+
+// The days the demo's events are spread over. They must fit one month, so
+// near the end of a month the demo shows the next one.
+function demoWindow() {
+  const t = new Date();
+  const remaining = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate() + 1;
+  if (remaining >= 14) return { from: iso(t), span: Math.min(remaining, 28) };
+  return { from: iso(new Date(t.getFullYear(), t.getMonth() + 1, 1)), span: 28 };
+}
+
+async function startDemo() {
+  const { from, span } = demoWindow();
+  const data = await getJson(`/api/events?sample=1&from=${from}&span=${span}`);
+  state.demo = { anchor: from, shown: new Set(), fresh: null };
+  state.events = data.events;
+  state.sample = true;
+  state.prefs = { categories: [], keywords: [] };
+  document.body.classList.add('demo');
+  selectDate(from);
+  openPrefs();
+}
+
+// Turn one interest on or off. Turning it on adds its events one at a time.
+async function demoToggle(id, checked) {
+  const demo = state.demo;
+  const mine = state.events.filter((e) => e.categories[0] === id);
+  const chosen = new Set(state.prefs.categories);
+  if (checked) chosen.add(id);
+  else chosen.delete(id);
+  state.prefs = { categories: state.categories.map((c) => c.id).filter((c) => chosen.has(c)), keywords: [] };
+
+  if (!checked) {
+    for (const e of mine) demo.shown.delete(e.id);
+    demo.fresh = null;
+    return render();
+  }
+  for (const e of mine) {
+    if (!state.prefs.categories.includes(id)) return; // unticked part-way through
+    demo.shown.add(e.id);
+    demo.fresh = e.id;
+    render();
+    await sleep(DEMO_EVENT_GAP);
+  }
+  if (demo.fresh && mine.some((e) => e.id === demo.fresh)) {
+    demo.fresh = null;
+    render();
+  }
+}
+
 // ---------- startup ----------
 
 async function init() {
@@ -364,13 +436,14 @@ async function init() {
 
   $('#prev').addEventListener('click', () => shiftMonth(-1));
   $('#next').addEventListener('click', () => shiftMonth(1));
-  $('#today').addEventListener('click', () => selectDate(iso(new Date())));
+  $('#today').addEventListener('click', () => selectDate(todayIso()));
   $('#open-prefs').addEventListener('click', openPrefs);
   $('#search').addEventListener('input', (e) => {
     state.query = e.target.value;
     render();
   });
   $('#prefs-form').addEventListener('submit', () => {
+    if (state.demo) return render(); // demo choices are applied as they are ticked and never saved
     const categories = [...document.querySelectorAll('#prefs-categories input:checked')].map((input) => input.value);
     const keywords = $('#prefs-keywords').value.split(',').map((k) => k.trim()).filter(Boolean);
     savePrefs({ categories, keywords });
@@ -384,6 +457,13 @@ async function init() {
       setBanner(err.message);
     }
   });
+
+  // Ticking an interest during the demo adds its events straight away.
+  $('#prefs-categories').addEventListener('change', (e) => {
+    if (state.demo && e.target.matches('input[type="checkbox"]')) demoToggle(e.target.value, e.target.checked);
+  });
+
+  if (new URLSearchParams(location.search).has('demo')) return startDemo();
 
   await loadEvents();
   const status = await refreshStatus();

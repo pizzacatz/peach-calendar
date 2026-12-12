@@ -46,7 +46,7 @@ function serveStatic(req, res, pathname) {
 }
 
 const server = http.createServer((req, res) => {
-  const { pathname } = new URL(req.url, 'http://localhost');
+  const { pathname, searchParams } = new URL(req.url, 'http://localhost');
 
   if (req.method === 'GET' && pathname === '/api/config') {
     const config = loadConfig();
@@ -58,6 +58,12 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/api/events') {
+    // The demo always uses sample events, spread over the days it asks for.
+    if (searchParams.get('sample') === '1') {
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('from') || '') ? searchParams.get('from') : undefined;
+      const span = Math.min(Math.max(Number(searchParams.get('span')) || 28, 7), 28);
+      return json(res, 200, { sample: true, lastRun: null, events: sampleEvents({ from, span }) });
+    }
     const store = readStore();
     const real = store.events.filter((e) => !e.sample);
     // Until discovery has produced events, show clearly labeled samples.

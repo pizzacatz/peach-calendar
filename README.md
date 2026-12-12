@@ -35,3 +35,9 @@ Each refresh makes 15 Tavily searches and 5 Claude requests (3 searches and 1 re
 No accounts: interests are saved in the browser's `localStorage`. The server listens on localhost only.
 
 To add or change a category, edit `config/categories.json`. No code changes are needed.
+
+## Demo
+
+Open `http://localhost:3000/?demo` for a presenter-led demo on sample events, with no API keys needed. The calendar starts empty. Tick an interest and its sample events land on the calendar one by one; untick it to remove them.
+
+Nothing from the demo is saved. Open the page without `?demo` to go back to your own interests and events.

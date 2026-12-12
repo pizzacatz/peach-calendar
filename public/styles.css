@@ -226,6 +226,46 @@ dialog h2 { font-size: 20px; margin-bottom: 4px; }
 .field input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--main); color: var(--ink); font: inherit; }
 .dialog-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 
+/* ---------- Demo (?demo) ---------- */
+body.demo .banner, body.demo #refresh { display: none; }
+
+/* The interests sit in the sidebar so the calendar stays visible. */
+dialog.docked { position: static; width: auto; height: auto; margin: 0; padding: 14px; flex: none; }
+dialog.docked h2 { font-size: 16px; }
+dialog.docked .pref-list { margin: 10px 0; }
+dialog.docked .pref { padding: 8px 10px; }
+dialog.docked .dialog-actions { margin-top: 10px; }
+dialog.docked .pref small, dialog.docked .field, dialog.docked .muted { display: none; }
+.pref { transition: border-color 0.2s, background 0.2s; }
+
+/* Flourish as an event lands: the pill springs in with a sweep of light, a
+   ring pulses out from its day, and the date gives a small bounce. */
+@keyframes land {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.5) rotate(-4deg); }
+  55% { opacity: 1; transform: translateY(2px) scale(1.1) rotate(1deg); }
+  75% { transform: translateY(-1px) scale(0.97); }
+  100% { transform: none; }
+}
+@keyframes sweep { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(320%) skewX(-20deg); } }
+@keyframes ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--peach) 80%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+@keyframes bounce { 40% { transform: scale(1.35); } 100% { transform: none; } }
+
+.pop { animation: land 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.pill.pop { position: relative; }
+.dot.pop { animation: dotland 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes dotland {
+  0% { transform: scale(0); box-shadow: 0 0 0 0 var(--peach); }
+  45% { transform: scale(2.6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--peach) 60%, transparent); }
+  100% { transform: none; box-shadow: 0 0 0 9px transparent; }
+}
+.pill.pop::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); animation: sweep 0.7s 0.15s ease-out both; pointer-events: none; }
+.cell.flash { overflow: visible; z-index: 1; animation: ring 0.7s ease-out; }
+.cell.flash .num { animation: bounce 0.45s ease-out; }
+@media (prefers-reduced-motion: reduce) { .pop, .dot.pop, .pill.pop::after, .cell.flash, .cell.flash .num { animation: none; } }
+
 /* ---------- Narrow screens: one column, calendar above the day list ---------- */
 @media (max-width: 900px) {
   html, body { height: auto; }
@@ -245,4 +285,12 @@ dialog h2 { font-size: 20px; margin-bottom: 4px; }
   .cell .num { align-self: center; }
   .cell .dots { display: flex; justify-content: center; }
   .pill, .cell .more { display: none; }
+  dialog.docked { margin: 12px 16px 0; }
+  dialog.docked .pref-list { display: flex; flex-wrap: wrap; }
+  dialog.docked .pref { padding: 6px 10px; }
+  dialog.docked .dialog-actions { display: none; }
+  /* Keep the calendar close to the interests while they are ticked. */
+  body.demo .civic-week { order: 2; margin: 0 16px 12px; }
+  body.demo .panel { order: 3; }
+  body.demo .main { margin-top: 12px; padding-top: 12px; }
 }
