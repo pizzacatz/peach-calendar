@@ -54,7 +54,7 @@
     {
       "id": "tech",
       "name": "Tech Events",
-      "color": "#D2504A",
+      "color": "#4DB8C4",
       "icon": "code",
       "blurb": "Meetups, hackathons and demo nights.",
       "description": "Technology meetups, hackathons, startup events, coding workshops, tech networking events, conferences and industry gatherings.",
@@ -80,7 +80,7 @@
     {
       "id": "volunteering",
       "name": "Volunteering",
-      "color": "#A3A847",
+      "color": "#6CC08B",
       "icon": "heart",
       "blurb": "Cleanups, food banks and giving back.",
       "description": "Volunteer days, nonprofit events, community cleanups, food bank volunteering, charity events and other local volunteer opportunities.",
@@ -93,7 +93,7 @@
     {
       "id": "openings",
       "name": "Business Openings",
-      "color": "#D96A93",
+      "color": "#E36BA2",
       "icon": "store",
       "blurb": "New spots and grand openings.",
       "description": "Upcoming business openings, grand openings, ribbon-cutting ceremonies, new restaurant and retail openings and local business launch events.",

@@ -146,6 +146,7 @@ const ICONS = {
   heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.4A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
   store: 'M4 10v10h16V10M3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0M10 20v-5h4v5',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  plus: 'M12 5v14M5 12h14',
   dot: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z'
 };
 
@@ -165,15 +166,44 @@ function openWelcome() {
   const welcome = $('#welcome');
   // Civic interests start switched on: they are what Peach Cal most wants people to see.
   const chosen = new Set(state.categories.filter((c) => c.civic).map((c) => c.id));
+  const custom = []; // topics the user typed in; saved as topics to highlight
 
-  const go = h('button', { class: 'welcome-go', onclick: () => finishWelcome(state.categories.map((c) => c.id).filter((id) => chosen.has(id)), go) });
-  const updateGo = () => {
+  const input = h('input', { type: 'text', maxlength: 30, placeholder: 'Type a topic, press Enter', 'aria-label': 'Add your own interest' });
+  const chips = h('div', { class: 'custom-chips', 'aria-live': 'polite' });
+  const go = h('button', { class: 'welcome-go', onclick: () => {
+    addCustom();
+    finishWelcome(state.categories.map((c) => c.id).filter((id) => chosen.has(id)), custom, go);
+  } });
+
+  const update = () => {
+    const picked = chosen.size + custom.length;
     go.disabled = !chosen.size;
-    go.textContent = chosen.size ? `Open my calendar (${chosen.size} picked)` : 'Pick at least one';
+    go.textContent = chosen.size ? `Open my calendar (${picked} picked)` : 'Pick at least one';
+    chips.replaceChildren(
+      ...custom.map((topic) =>
+        h('button', { class: 'custom-chip', 'aria-label': `Remove ${topic}`, onclick: () => {
+          custom.splice(custom.indexOf(topic), 1);
+          update();
+        } }, topic, h('span', { 'aria-hidden': 'true' }, '×'))
+      )
+    );
   };
 
+  function addCustom() {
+    for (const topic of input.value.split(',').map((t) => t.trim()).filter(Boolean)) {
+      if (custom.length < 6 && !custom.some((t) => t.toLowerCase() === topic.toLowerCase())) custom.push(topic);
+    }
+    input.value = '';
+    update();
+  }
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ',') return;
+    e.preventDefault();
+    addCustom();
+  });
+
   const tiles = state.categories.map((c, i) => {
-    const tile = h('button', { class: c.civic ? 'tile featured' : 'tile', style: `--c:${c.color};--i:${i}`, 'aria-pressed': String(chosen.has(c.id)) },
+    const tile = h('button', { class: 'tile', style: `--c:${c.color};--i:${i}`, 'aria-pressed': String(chosen.has(c.id)) },
       h('span', { class: 'tile-icon' }, icon(c.icon)),
       h('span', { class: 'tile-text' },
         h('strong', {}, c.name),
@@ -185,20 +215,25 @@ function openWelcome() {
       if (chosen.has(c.id)) chosen.delete(c.id);
       else chosen.add(c.id);
       tile.setAttribute('aria-pressed', String(chosen.has(c.id)));
-      updateGo();
+      update();
     });
     return tile;
   });
+  const customTile = h('label', { class: 'tile custom', style: `--c:var(--peach);--i:${tiles.length}` },
+    h('span', { class: 'tile-icon' }, icon('plus')),
+    h('span', { class: 'tile-text' }, h('strong', {}, 'Your own'), input)
+  );
 
-  updateGo();
+  update();
   welcome.replaceChildren(
-    h('div', { class: 'welcome-glow', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')),
+    h('div', { class: 'welcome-glow', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
     h('div', { class: 'welcome-body' },
-      h('img', { class: 'welcome-logo', src: 'logo.svg', alt: '', width: 84, height: 84 }),
+      h('img', { class: 'welcome-logo', src: 'logo.svg', alt: '', width: 64, height: 64 }),
       h('p', { class: 'welcome-eyebrow' }, 'Welcome to Peach Cal'),
       h('h1', { id: 'welcome-title' }, 'Your pass to fun', h('br'), h('em', {}, '(and civic duty)')),
       h('p', { class: 'welcome-sub' }, 'Pick what you love around Atlanta. We’ll put it on one calendar, with what’s happening at city hall explained in plain language.'),
-      h('div', { class: 'tiles' }, tiles),
+      h('div', { class: 'tiles' }, tiles, customTile),
+      chips,
       go
     )
   );
@@ -210,7 +245,7 @@ function openWelcome() {
 
 // Colour wipes spread from the button, one per chosen interest, then the
 // last one closes down onto the logo to reveal the calendar.
-async function finishWelcome(ids, origin) {
+async function finishWelcome(ids, keywords, origin) {
   const welcome = $('#welcome');
   if (welcome.classList.contains('leaving')) return;
   welcome.classList.add('leaving');
@@ -233,9 +268,11 @@ async function finishWelcome(ids, origin) {
 
   // The calendar appears behind the curtain.
   document.body.classList.remove('welcoming');
-  if (state.demo) render();
-  else {
-    savePrefs({ categories: ids, keywords: [] });
+  if (state.demo) {
+    state.prefs = { ...state.prefs, keywords };
+    render();
+  } else {
+    savePrefs({ categories: ids, keywords });
     document.body.classList.add('arriving');
     setTimeout(() => document.body.classList.remove('arriving'), 3000);
     render();
@@ -483,7 +520,8 @@ async function refreshStatus() {
   if (status.running) setBanner(`Discovering events. ${status.progress || ''}`);
   else if (status.error) setBanner(`Discovery failed: ${status.error}`);
   else if (status.lastResult?.errors?.length) setBanner(`Discovery finished with problems: ${status.lastResult.errors[0]}`);
-  else if (state.sample && !status.hasKeys) setBanner('Showing sample events. To discover real ones, add your Tavily and Anthropic keys to .env and restart (see README.md).');
+  // Without API keys there is nothing to act on, so no banner is shown.
+  else if (state.sample && !status.hasKeys) setBanner('');
   else if (state.sample) setBanner('Showing sample events. Press "Refresh events" to discover real ones.');
   else if (status.lastRun) setBanner(`Events last updated ${new Date(status.lastRun).toLocaleString()}.`);
   else setBanner('');
@@ -532,7 +570,7 @@ async function demoToggle(id, checked) {
   const chosen = new Set(state.prefs.categories);
   if (checked) chosen.add(id);
   else chosen.delete(id);
-  state.prefs = { categories: state.categories.map((c) => c.id).filter((c) => chosen.has(c)), keywords: [] };
+  state.prefs = { categories: state.categories.map((c) => c.id).filter((c) => chosen.has(c)), keywords: state.prefs.keywords };
 
   if (!checked) {
     for (const e of mine) demo.shown.delete(e.id);
