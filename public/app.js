@@ -60,6 +60,12 @@ function formatTime(value) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
 }
 
+// Compact time for calendar cells: "1p", "6:30p".
+function shortTime(value) {
+  const [hour, minute] = value.split(':').map(Number);
+  return `${hour % 12 || 12}${minute ? ':' + String(minute).padStart(2, '0') : ''}${hour < 12 ? 'a' : 'p'}`;
+}
+
 const formatDay = (value) => parseIso(value).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
 function safeUrl(value) {
@@ -78,6 +84,7 @@ const wantedIds = () => (state.prefs ? state.prefs.categories : state.categories
 // most wants people to notice, so they are pinned first and explained.
 const isCivic = (event) => event.categories.some((id) => category(id)?.civic && wantedIds().includes(id));
 const civicFirst = (a, b) => isCivic(b) - isCivic(a) || (a.date + a.start_time).localeCompare(b.date + b.start_time);
+const MAX_PILLS = 3; // event titles shown in one calendar cell
 const PUBLIC_COMMENT_LABELS = { yes: 'Yes, residents can speak', no: 'No public comment at this meeting' };
 
 // ---------- preferences ----------
@@ -169,7 +176,7 @@ function renderCivicWeek(events) {
 
 function renderCalendar(events) {
   const first = new Date(state.year, state.month, 1);
-  $('#month-title').textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('#month-title').replaceChildren(first.toLocaleDateString(undefined, { month: 'long' }), ' ', h('span', { class: 'year' }, state.year));
 
   const byDate = new Map();
   for (const event of events) {
@@ -184,19 +191,24 @@ function renderCalendar(events) {
   const today = iso(new Date());
   for (let day = 1; day <= daysInMonth; day++) {
     const date = iso(new Date(state.year, state.month, day));
-    const dayEvents = byDate.get(date) || [];
+    const dayEvents = (byDate.get(date) || []).slice().sort(civicFirst);
     const wanted = wantedIds();
     const civicCount = dayEvents.filter(isCivic).length;
     const colors = [...new Set(dayEvents.flatMap((e) => e.categories))].filter((id) => wanted.includes(id)).map((id) => category(id)?.color).filter(Boolean);
-    const classes = ['cell', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events', civicCount && 'has-civic'].filter(Boolean).join(' ');
+    const weekend = [0, 6].includes(new Date(state.year, state.month, day).getDay());
+    const classes = ['cell', weekend && 'weekend', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events'].filter(Boolean).join(' ');
+    const shown = dayEvents.slice(0, MAX_PILLS);
     const count = dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : '';
     const civicLabel = civicCount ? `, ${civicCount} civic` : '';
     cells.push(
       h('button', { class: classes, 'aria-label': `${formatDay(date)}${count ? ', ' + count : ''}${civicLabel}`, 'aria-pressed': String(date === state.selected), onclick: () => selectDate(date) },
         h('span', { class: 'num' }, day),
-        civicCount > 0 && h('span', { class: 'civic-tag' }, 'Civic'),
         h('span', { class: 'dots' }, colors.map((color) => h('span', { class: 'dot', style: `background:${color}` }))),
-        h('span', { class: 'count' }, count)
+        shown.map((e) =>
+          h('span', { class: isCivic(e) ? 'pill civic' : 'pill', style: `--c:${category(e.categories[0])?.color || 'var(--muted)'}` },
+            h('span', { class: 'pill-time' }, shortTime(e.start_time)), e.name)
+        ),
+        dayEvents.length > shown.length && h('span', { class: 'more' }, `+${dayEvents.length - shown.length} more`)
       )
     );
   }
@@ -231,7 +243,7 @@ function eventCard(event) {
   }
 
   const civic = isCivic(event);
-  return h('article', { class: civic ? 'event civic' : 'event' },
+  return h('article', { class: civic ? 'event civic' : 'event', style: `--c:${category(event.categories[0])?.color || 'var(--muted)'}` },
     h('div', { class: 'time' }, time, civic && h('span', { class: 'civic-tag' }, 'Civic')),
     h('h3', {}, event.name),
     h('div', { class: 'meta' }, event.location),

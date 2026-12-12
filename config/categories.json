@@ -40,7 +40,7 @@
     {
       "id": "government",
       "name": "Local Government",
-      "color": "#3F6FB5",
+      "color": "#EDB84A",
       "description": "City council meetings, public hearings, zoning meetings, town halls, public forums and other municipal or civic activities.",
       "queries": [
         "Atlanta city council meeting schedule",
@@ -52,7 +52,7 @@
     {
       "id": "tech",
       "name": "Tech Events",
-      "color": "#7A5CC9",
+      "color": "#D2504A",
       "description": "Technology meetups, hackathons, startup events, coding workshops, tech networking events, conferences and industry gatherings.",
       "queries": [
         "Atlanta tech meetup",
@@ -63,7 +63,7 @@
     {
       "id": "community",
       "name": "Community Events",
-      "color": "#E0703A",
+      "color": "#F08A4B",
       "description": "Neighborhood meetings, community gatherings, local festivals, farmers markets, cultural events and other neighborhood activities.",
       "queries": [
         "Atlanta neighborhood festival community event",
@@ -74,7 +74,7 @@
     {
       "id": "volunteering",
       "name": "Volunteering",
-      "color": "#3E9B6B",
+      "color": "#A3A847",
       "description": "Volunteer days, nonprofit events, community cleanups, food bank volunteering, charity events and other local volunteer opportunities.",
       "queries": [
         "Atlanta volunteer day opportunities",
@@ -85,7 +85,7 @@
     {
       "id": "openings",
       "name": "Business Openings",
-      "color": "#C9457A",
+      "color": "#D96A93",
       "description": "Upcoming business openings, grand openings, ribbon-cutting ceremonies, new restaurant and retail openings and local business launch events.",
       "queries": [
         "Atlanta grand opening new restaurant",

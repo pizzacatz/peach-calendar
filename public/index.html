@@ -8,43 +8,45 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <img class="mark" src="logo.svg" alt="" width="32" height="32">
-      <div>
-        <h1>Peach Cal</h1>
-        <p>Peach Pass to Fun (and Civic Duty)</p>
-      </div>
-    </div>
-    <input id="search" type="search" placeholder="Search events, venues, organizers" aria-label="Search events">
-    <div class="actions">
-      <button id="open-prefs" class="btn">Interests</button>
-      <button id="refresh" class="btn primary">Refresh events</button>
-    </div>
-  </header>
-
-  <div id="banner" class="banner" hidden></div>
-
-  <main class="layout">
-    <section class="calendar" aria-label="Calendar">
-      <div id="civic-week" class="civic-week" hidden></div>
-      <div class="cal-head">
-        <h2 id="month-title"></h2>
-        <div class="nav">
-          <button id="today" class="btn">Today</button>
-          <button id="prev" class="btn icon" aria-label="Previous month">&#8249;</button>
-          <button id="next" class="btn icon" aria-label="Next month">&#8250;</button>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="mark" src="logo.svg" alt="" width="36" height="36">
+        <div>
+          <h1>Peach Cal</h1>
+          <p>Peach Pass to Fun (and Civic Duty)</p>
         </div>
       </div>
-      <div id="legend" class="legend"></div>
-      <div class="weekdays" aria-hidden="true">
-        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
-      </div>
-      <div id="grid" class="grid"></div>
-    </section>
+      <input id="search" type="search" placeholder="Search events, venues, organizers" aria-label="Search events">
+      <div id="civic-week" class="civic-week" hidden></div>
+      <div id="panel" class="panel" aria-live="polite"></div>
+    </aside>
 
-    <aside id="panel" class="panel" aria-live="polite"></aside>
-  </main>
+    <main class="main">
+      <header class="toolbar">
+        <h2 id="month-title"></h2>
+        <div class="nav">
+          <button id="prev" class="btn icon" aria-label="Previous month">&#8249;</button>
+          <button id="today" class="btn">Today</button>
+          <button id="next" class="btn icon" aria-label="Next month">&#8250;</button>
+        </div>
+        <div class="actions">
+          <button id="open-prefs" class="btn">Interests</button>
+          <button id="refresh" class="btn primary">Refresh events</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner" hidden></div>
+      <div id="legend" class="legend"></div>
+
+      <section class="calendar" aria-label="Calendar">
+        <div class="weekdays" aria-hidden="true">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+        </div>
+        <div id="grid" class="grid"></div>
+      </section>
+    </main>
+  </div>
 
   <dialog id="prefs">
     <form method="dialog" id="prefs-form">
