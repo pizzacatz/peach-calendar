@@ -60,6 +60,12 @@ function formatTime(value) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
 }
 
+// Compact time for calendar cells: "1p", "6:30p".
+function shortTime(value) {
+  const [hour, minute] = value.split(':').map(Number);
+  return `${hour % 12 || 12}${minute ? ':' + String(minute).padStart(2, '0') : ''}${hour < 12 ? 'a' : 'p'}`;
+}
+
 const formatDay = (value) => parseIso(value).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
 function safeUrl(value) {
@@ -72,6 +78,14 @@ function safeUrl(value) {
 }
 
 const category = (id) => state.categories.find((c) => c.id === id);
+const wantedIds = () => (state.prefs ? state.prefs.categories : state.categories.map((c) => c.id));
+
+// Civic events (government meetings and hearings) are the ones Peach Cal
+// most wants people to notice, so they are pinned first and explained.
+const isCivic = (event) => event.categories.some((id) => category(id)?.civic && wantedIds().includes(id));
+const civicFirst = (a, b) => isCivic(b) - isCivic(a) || (a.date + a.start_time).localeCompare(b.date + b.start_time);
+const MAX_PILLS = 3; // event titles shown in one calendar cell
+const PUBLIC_COMMENT_LABELS = { yes: 'Yes, residents can speak', no: 'No public comment at this meeting' };
 
 // ---------- preferences ----------
 
@@ -115,9 +129,9 @@ function matchedKeywords(event) {
 }
 
 // Events that fit the user's interests (and the search box, if used).
-function visibleEvents() {
-  const wanted = new Set(state.prefs ? state.prefs.categories : state.categories.map((c) => c.id));
-  const q = state.query.trim().toLowerCase();
+function visibleEvents({ ignoreSearch = false } = {}) {
+  const wanted = new Set(wantedIds());
+  const q = ignoreSearch ? '' : state.query.trim().toLowerCase();
   return state.events
     .filter((e) => e.categories.some((c) => wanted.has(c)))
     .filter((e) => !q || [e.name, e.description, e.location, e.organizer].join(' ').toLowerCase().includes(q))
@@ -127,15 +141,42 @@ function visibleEvents() {
 // ---------- rendering ----------
 
 function renderLegend() {
-  const wanted = new Set(state.prefs ? state.prefs.categories : state.categories.map((c) => c.id));
+  const wanted = new Set(wantedIds());
   $('#legend').replaceChildren(
     ...state.categories.filter((c) => wanted.has(c.id)).map((c) => h('span', {}, h('span', { class: 'dot', style: `background:${c.color}` }), c.name))
   );
 }
 
+// "Your civic week": civic meetings in the next 7 days, above the calendar.
+function renderCivicWeek(events) {
+  const strip = $('#civic-week');
+  const civicOn = state.categories.some((c) => c.civic && wantedIds().includes(c.id));
+  strip.hidden = !civicOn;
+  if (!civicOn) return;
+
+  const start = iso(new Date());
+  const end = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6));
+  const week = events.filter((e) => isCivic(e) && e.date >= start && e.date <= end);
+  strip.replaceChildren(
+    h('div', { class: 'civic-week-head' },
+      h('h2', {}, 'Your civic week'),
+      h('span', { class: 'muted' }, week.length ? `${week.length} public meeting${week.length === 1 ? '' : 's'} in the next 7 days` : 'No public meetings in the next 7 days')
+    ),
+    week.length > 0 && h('div', { class: 'civic-week-list' },
+      week.map((e) =>
+        h('button', { class: 'civic-item', onclick: () => selectDate(e.date) },
+          h('span', { class: 'when' }, `${parseIso(e.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${formatTime(e.start_time)}`),
+          h('strong', {}, e.name),
+          e.civic?.why && h('span', { class: 'why' }, e.civic.why)
+        )
+      )
+    )
+  );
+}
+
 function renderCalendar(events) {
   const first = new Date(state.year, state.month, 1);
-  $('#month-title').textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('#month-title').replaceChildren(first.toLocaleDateString(undefined, { month: 'long' }), ' ', h('span', { class: 'year' }, state.year));
 
   const byDate = new Map();
   for (const event of events) {
@@ -150,20 +191,44 @@ function renderCalendar(events) {
   const today = iso(new Date());
   for (let day = 1; day <= daysInMonth; day++) {
     const date = iso(new Date(state.year, state.month, day));
-    const dayEvents = byDate.get(date) || [];
-    const wanted = state.prefs ? state.prefs.categories : state.categories.map((c) => c.id);
+    const dayEvents = (byDate.get(date) || []).slice().sort(civicFirst);
+    const wanted = wantedIds();
+    const civicCount = dayEvents.filter(isCivic).length;
     const colors = [...new Set(dayEvents.flatMap((e) => e.categories))].filter((id) => wanted.includes(id)).map((id) => category(id)?.color).filter(Boolean);
-    const classes = ['cell', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events'].filter(Boolean).join(' ');
+    const weekend = [0, 6].includes(new Date(state.year, state.month, day).getDay());
+    const classes = ['cell', weekend && 'weekend', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events'].filter(Boolean).join(' ');
+    const shown = dayEvents.slice(0, MAX_PILLS);
     const count = dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : '';
+    const civicLabel = civicCount ? `, ${civicCount} civic` : '';
     cells.push(
-      h('button', { class: classes, 'aria-label': `${formatDay(date)}${count ? ', ' + count : ''}`, 'aria-pressed': String(date === state.selected), onclick: () => selectDate(date) },
+      h('button', { class: classes, 'aria-label': `${formatDay(date)}${count ? ', ' + count : ''}${civicLabel}`, 'aria-pressed': String(date === state.selected), onclick: () => selectDate(date) },
         h('span', { class: 'num' }, day),
         h('span', { class: 'dots' }, colors.map((color) => h('span', { class: 'dot', style: `background:${color}` }))),
-        h('span', { class: 'count' }, count)
+        shown.map((e) =>
+          h('span', { class: isCivic(e) ? 'pill civic' : 'pill', style: `--c:${category(e.categories[0])?.color || 'var(--muted)'}` },
+            h('span', { class: 'pill-time' }, shortTime(e.start_time)), e.name)
+        ),
+        dayEvents.length > shown.length && h('span', { class: 'more' }, `+${dayEvents.length - shown.length} more`)
       )
     );
   }
   $('#grid').replaceChildren(...cells);
+}
+
+// Plain-language explanation of a civic meeting.
+function civicDetails(event) {
+  const c = event.civic;
+  if (!c) return null;
+  const agenda = safeUrl(c.agenda_url);
+  const row = (label, ...content) => h('div', { class: 'civic-row' }, h('span', { class: 'label' }, label), h('div', {}, content));
+  return h('div', { class: 'civic-details' },
+    c.what && row('What it is', c.what),
+    c.why && row('Why it matters', c.why),
+    c.topics?.length > 0 && row(c.agenda_read ? 'On the agenda' : 'Topics', h('ul', {}, c.topics.map((t) => h('li', {}, t)))),
+    PUBLIC_COMMENT_LABELS[c.public_comment] && row('Can you speak?', PUBLIC_COMMENT_LABELS[c.public_comment]),
+    c.participate && row('How to take part', c.participate),
+    agenda && row('Agenda', h('a', { href: agenda.href, target: '_blank', rel: 'noopener noreferrer' }, 'Read the agenda'))
+  );
 }
 
 function eventCard(event) {
@@ -177,13 +242,15 @@ function eventCard(event) {
     if (url) links.push(h('a', { href: url.href, target: '_blank', rel: 'noopener noreferrer' }, `Source: ${url.hostname.replace(/^www\./, '')}`));
   }
 
-  return h('article', { class: 'event' },
-    h('div', { class: 'time' }, time),
+  const civic = isCivic(event);
+  return h('article', { class: civic ? 'event civic' : 'event', style: `--c:${category(event.categories[0])?.color || 'var(--muted)'}` },
+    h('div', { class: 'time' }, time, civic && h('span', { class: 'civic-tag' }, 'Civic')),
     h('h3', {}, event.name),
     h('div', { class: 'meta' }, event.location),
     event.organizer && h('div', { class: 'meta' }, `Organized by ${event.organizer}`),
     event.price && h('div', { class: 'meta' }, event.price),
     event.description && h('p', { class: 'desc' }, event.description),
+    civic && civicDetails(event),
     matches.length > 0 && h('div', { class: 'why' }, `Matches your interest in ${matches.join(', ')}`),
     h('div', { class: 'chips' },
       event.categories.map((id) => {
@@ -211,7 +278,7 @@ function renderPanel(events) {
     return;
   }
 
-  const dayEvents = events.filter((e) => e.date === state.selected);
+  const dayEvents = events.filter((e) => e.date === state.selected).sort(civicFirst);
   panel.replaceChildren(
     h('h2', {}, formatDay(state.selected)),
     h('p', { class: 'muted' }, dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'} for you` : 'Nothing on your calendar this day'),
@@ -222,6 +289,7 @@ function renderPanel(events) {
 function render() {
   const events = visibleEvents();
   renderLegend();
+  renderCivicWeek(visibleEvents({ ignoreSearch: true }));
   renderCalendar(events);
   renderPanel(events);
 }
