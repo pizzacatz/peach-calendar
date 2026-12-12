@@ -53,7 +53,7 @@ const server = http.createServer((req, res) => {
     return json(res, 200, {
       region: config.region,
       lookaheadDays: config.lookaheadDays,
-      categories: config.categories.map(({ id, name, color, description, civic }) => ({ id, name, color, description, civic: Boolean(civic) }))
+      categories: config.categories.map(({ id, name, color, icon, blurb, description, civic }) => ({ id, name, color, icon, blurb, description, civic: Boolean(civic) }))
     });
   }
 

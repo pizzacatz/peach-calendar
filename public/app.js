@@ -134,6 +134,130 @@ function openPrefs() {
   } else dialog.showModal();
 }
 
+// ---------- welcome (first run) ----------
+// A full-screen welcome the first time Peach Cal opens: pick interests on
+// colourful tiles, then a colour wipe opens the calendar.
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  landmark: 'M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10M2.5 10h19L12 3z',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14',
+  flag: 'M4 21V4M4 5c4-2.5 6 2.5 10 0s5-1 6-.5v9c-1-.5-2-2-6 .5s-6-2.5-10 0',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.4A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  store: 'M4 10v10h16V10M3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0M10 20v-5h4v5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  dot: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z'
+};
+
+function icon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', ICONS[name] || ICONS.dot);
+  svg.append(path);
+  return svg;
+}
+
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function openWelcome() {
+  const welcome = $('#welcome');
+  // Civic interests start switched on: they are what Peach Cal most wants people to see.
+  const chosen = new Set(state.categories.filter((c) => c.civic).map((c) => c.id));
+
+  const go = h('button', { class: 'welcome-go', onclick: () => finishWelcome(state.categories.map((c) => c.id).filter((id) => chosen.has(id)), go) });
+  const updateGo = () => {
+    go.disabled = !chosen.size;
+    go.textContent = chosen.size ? `Open my calendar (${chosen.size} picked)` : 'Pick at least one';
+  };
+
+  const tiles = state.categories.map((c, i) => {
+    const tile = h('button', { class: c.civic ? 'tile featured' : 'tile', style: `--c:${c.color};--i:${i}`, 'aria-pressed': String(chosen.has(c.id)) },
+      h('span', { class: 'tile-icon' }, icon(c.icon)),
+      h('span', { class: 'tile-text' },
+        h('strong', {}, c.name),
+        h('span', {}, c.blurb || c.description)
+      ),
+      h('span', { class: 'tile-check' }, icon('check'))
+    );
+    tile.addEventListener('click', () => {
+      if (chosen.has(c.id)) chosen.delete(c.id);
+      else chosen.add(c.id);
+      tile.setAttribute('aria-pressed', String(chosen.has(c.id)));
+      updateGo();
+    });
+    return tile;
+  });
+
+  updateGo();
+  welcome.replaceChildren(
+    h('div', { class: 'welcome-glow', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')),
+    h('div', { class: 'welcome-body' },
+      h('img', { class: 'welcome-logo', src: 'logo.svg', alt: '', width: 84, height: 84 }),
+      h('p', { class: 'welcome-eyebrow' }, 'Welcome to Peach Cal'),
+      h('h1', { id: 'welcome-title' }, 'Your pass to fun', h('br'), h('em', {}, '(and civic duty)')),
+      h('p', { class: 'welcome-sub' }, 'Pick what you love around Atlanta. We’ll put it on one calendar, with what’s happening at city hall explained in plain language.'),
+      h('div', { class: 'tiles' }, tiles),
+      go
+    )
+  );
+  welcome.hidden = false;
+  welcome.className = 'welcome';
+  document.body.classList.add('welcoming');
+  tiles[0]?.focus();
+}
+
+// Colour wipes spread from the button, one per chosen interest, then the
+// last one closes down onto the logo to reveal the calendar.
+async function finishWelcome(ids, origin) {
+  const welcome = $('#welcome');
+  if (welcome.classList.contains('leaving')) return;
+  welcome.classList.add('leaving');
+
+  if (!reducedMotion()) {
+    const from = origin.getBoundingClientRect();
+    const x = from.left + from.width / 2;
+    const y = from.top + from.height / 2;
+    const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 20;
+    const colors = [...ids.map((id) => category(id).color), 'var(--peach)'];
+    const STEP = 130;
+    const GROW = 620;
+    welcome.append(
+      ...colors.map((color, i) =>
+        h('span', { class: 'wipe', style: `left:${x - reach}px;top:${y - reach}px;width:${reach * 2}px;height:${reach * 2}px;background:${color};animation-delay:${i * STEP}ms;animation-duration:${GROW}ms` })
+      )
+    );
+    await sleep((colors.length - 1) * STEP + GROW);
+  }
+
+  // The calendar appears behind the curtain.
+  document.body.classList.remove('welcoming');
+  if (state.demo) render();
+  else {
+    savePrefs({ categories: ids, keywords: [] });
+    document.body.classList.add('arriving');
+    setTimeout(() => document.body.classList.remove('arriving'), 3000);
+    render();
+  }
+
+  if (!reducedMotion()) {
+    const logo = $('.mark').getBoundingClientRect();
+    const at = `${logo.left + logo.width / 2}px ${logo.top + logo.height / 2}px`;
+    welcome.classList.add('curtain');
+    await welcome.animate(
+      [{ clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px at ${at})` }, { clipPath: `circle(0px at ${at})` }],
+      { duration: 750, easing: 'cubic-bezier(0.7, 0, 0.3, 1)', fill: 'forwards' }
+    ).finished;
+  }
+  welcome.hidden = true;
+  welcome.replaceChildren();
+  welcome.getAnimations().forEach((a) => a.cancel());
+
+  // In the demo, each chosen interest's events now land one by one.
+  if (state.demo) for (const id of ids) await demoToggle(id, true);
+}
+
 // ---------- filtering ----------
 
 function matchedKeywords(event) {
@@ -200,6 +324,7 @@ function renderCalendar(events) {
   }
 
   const cells = [];
+  let pillIndex = 0; // order of arrival for the first-run cascade
   for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'cell blank' }));
 
   const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
@@ -221,7 +346,7 @@ function renderCalendar(events) {
         h('span', { class: 'num' }, day),
         h('span', { class: 'dots' }, dotIds.map((id) => h('span', { class: fresh && fresh.categories[0] === id ? 'dot pop' : 'dot', style: `background:${category(id).color}` }))),
         shown.map((e) =>
-          h('span', { class: ['pill', isCivic(e) && 'civic', state.demo?.fresh === e.id && 'pop'].filter(Boolean).join(' '), style: `--c:${category(e.categories[0])?.color || 'var(--muted)'}` },
+          h('span', { class: ['pill', isCivic(e) && 'civic', state.demo?.fresh === e.id && 'pop'].filter(Boolean).join(' '), style: `--c:${category(e.categories[0])?.color || 'var(--muted)'};--n:${pillIndex++}` },
             h('span', { class: 'pill-time' }, shortTime(e.start_time)), e.name)
         ),
         dayEvents.length > shown.length && h('span', { class: 'more' }, `+${dayEvents.length - shown.length} more`)
@@ -397,7 +522,7 @@ async function startDemo() {
   state.prefs = { categories: [], keywords: [] };
   document.body.classList.add('demo');
   selectDate(from);
-  openPrefs();
+  openWelcome();
 }
 
 // Turn one interest on or off. Turning it on adds its events one at a time.
@@ -468,7 +593,7 @@ async function init() {
   await loadEvents();
   const status = await refreshStatus();
   if (status.running) pollDiscovery();
-  if (!state.prefs) openPrefs(); // first visit: ask for interests
+  if (!state.prefs) openWelcome(); // first visit: ask for interests
 }
 
 init().catch((err) => setBanner(`Could not load Peach Cal: ${err.message}`));

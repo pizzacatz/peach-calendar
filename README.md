@@ -38,6 +38,6 @@ To add or change a category, edit `config/categories.json`. No code changes are 
 
 ## Demo
 
-Open `http://localhost:3000/?demo` for a presenter-led demo on sample events, with no API keys needed. The calendar starts empty. Tick an interest and its sample events land on the calendar one by one; untick it to remove them.
+Open `http://localhost:3000/?demo` for a presenter-led demo on sample events, with no API keys needed. It opens on the welcome screen. Pick interests and press **Open my calendar**: a colour wipe opens the calendar and each interest's sample events land one by one. The **Interests** button then lets you tick more or untick them.
 
 Nothing from the demo is saved. Open the page without `?demo` to go back to your own interests and events.
