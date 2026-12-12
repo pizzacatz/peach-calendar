@@ -1,0 +1,65 @@
+{
+  "region": {
+    "name": "Atlanta ITP",
+    "description": "Inside the I-285 perimeter around Atlanta, Georgia. This includes the City of Atlanta and other communities inside the perimeter (for example Decatur, Brookhaven, East Point and Hapeville), not only Atlanta city limits."
+  },
+  "lookaheadDays": 60,
+  "maxSourcesPerCategory": 15,
+  "categories": [
+    {
+      "id": "government",
+      "name": "Local Government",
+      "color": "#3F6FB5",
+      "description": "City council meetings, public hearings, zoning meetings, town halls, public forums and other municipal or civic activities.",
+      "queries": [
+        "Atlanta city council meeting schedule",
+        "Atlanta public hearing zoning meeting NPU",
+        "Decatur Brookhaven East Point city commission meeting town hall"
+      ]
+    },
+    {
+      "id": "tech",
+      "name": "Tech Events",
+      "color": "#7A5CC9",
+      "description": "Technology meetups, hackathons, startup events, coding workshops, tech networking events, conferences and industry gatherings.",
+      "queries": [
+        "Atlanta tech meetup",
+        "Atlanta hackathon startup event",
+        "Atlanta coding workshop developer conference"
+      ]
+    },
+    {
+      "id": "community",
+      "name": "Community Events",
+      "color": "#E0703A",
+      "description": "Neighborhood meetings, community gatherings, local festivals, farmers markets, cultural events and other neighborhood activities.",
+      "queries": [
+        "Atlanta neighborhood festival community event",
+        "Atlanta farmers market schedule",
+        "Atlanta neighborhood association meeting cultural event"
+      ]
+    },
+    {
+      "id": "volunteering",
+      "name": "Volunteering",
+      "color": "#3E9B6B",
+      "description": "Volunteer days, nonprofit events, community cleanups, food bank volunteering, charity events and other local volunteer opportunities.",
+      "queries": [
+        "Atlanta volunteer day opportunities",
+        "Atlanta community cleanup park volunteer",
+        "Atlanta food bank volunteer shift charity event"
+      ]
+    },
+    {
+      "id": "openings",
+      "name": "Business Openings",
+      "color": "#C9457A",
+      "description": "Upcoming business openings, grand openings, ribbon-cutting ceremonies, new restaurant and retail openings and local business launch events.",
+      "queries": [
+        "Atlanta grand opening new restaurant",
+        "Atlanta ribbon cutting ceremony new business",
+        "Atlanta new store opening date"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,326 @@
+// Peach Cal front end. Plain JavaScript, no build step.
+// Preferences live in this browser's localStorage: there are no accounts.
+
+const $ = (selector) => document.querySelector(selector);
+const PREFS_KEY = 'peachcal.prefs';
+const VERIFICATION_LABELS = {
+  official: 'Official source',
+  organizer: 'Organizer submitted',
+  community: 'Community submitted',
+  unverified: 'Unverified',
+  needs_confirmation: 'Needs confirmation'
+};
+
+const now = new Date();
+const state = {
+  categories: [],
+  events: [],
+  sample: false,
+  prefs: null,
+  year: now.getFullYear(),
+  month: now.getMonth(),
+  selected: iso(now),
+  query: ''
+};
+
+// ---------- helpers ----------
+
+// Build DOM nodes with text only, so event content from the web is never
+// interpreted as HTML.
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'style') node.style.cssText = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function iso(date) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+function parseIso(value) {
+  const [y, m, d] = value.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatTime(value) {
+  if (!value) return '';
+  const [hour, minute] = value.split(':').map(Number);
+  const suffix = hour < 12 ? 'AM' : 'PM';
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
+}
+
+const formatDay = (value) => parseIso(value).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+function safeUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+const category = (id) => state.categories.find((c) => c.id === id);
+
+// ---------- preferences ----------
+
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY));
+    if (saved && Array.isArray(saved.categories)) return { categories: saved.categories, keywords: saved.keywords || [] };
+  } catch {}
+  return null;
+}
+
+function savePrefs(prefs) {
+  state.prefs = prefs;
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {}
+}
+
+function openPrefs() {
+  const prefs = state.prefs || { categories: state.categories.map((c) => c.id), keywords: [] };
+  $('#prefs-categories').replaceChildren(
+    ...state.categories.map((c) =>
+      h('label', { class: 'pref' },
+        h('input', { type: 'checkbox', value: c.id, checked: prefs.categories.includes(c.id) }),
+        h('span', {},
+          h('strong', {}, h('span', { class: 'dot', style: `background:${c.color}` }), c.name),
+          h('small', {}, c.description)
+        )
+      )
+    )
+  );
+  $('#prefs-keywords').value = prefs.keywords.join(', ');
+  $('#prefs').showModal();
+}
+
+// ---------- filtering ----------
+
+function matchedKeywords(event) {
+  const haystack = [event.name, event.description, event.location, event.organizer].join(' ').toLowerCase();
+  return (state.prefs?.keywords || []).filter((k) => haystack.includes(k.toLowerCase()));
+}
+
+// Events that fit the user's interests (and the search box, if used).
+function visibleEvents() {
+  const wanted = new Set(state.prefs ? state.prefs.categories : state.categories.map((c) => c.id));
+  const q = state.query.trim().toLowerCase();
+  return state.events
+    .filter((e) => e.categories.some((c) => wanted.has(c)))
+    .filter((e) => !q || [e.name, e.description, e.location, e.organizer].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
+}
+
+// ---------- rendering ----------
+
+function renderLegend() {
+  const wanted = new Set(state.prefs ? state.prefs.categories : state.categories.map((c) => c.id));
+  $('#legend').replaceChildren(
+    ...state.categories.filter((c) => wanted.has(c.id)).map((c) => h('span', {}, h('span', { class: 'dot', style: `background:${c.color}` }), c.name))
+  );
+}
+
+function renderCalendar(events) {
+  const first = new Date(state.year, state.month, 1);
+  $('#month-title').textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+  const byDate = new Map();
+  for (const event of events) {
+    if (!byDate.has(event.date)) byDate.set(event.date, []);
+    byDate.get(event.date).push(event);
+  }
+
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'cell blank' }));
+
+  const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+  const today = iso(new Date());
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = iso(new Date(state.year, state.month, day));
+    const dayEvents = byDate.get(date) || [];
+    const wanted = state.prefs ? state.prefs.categories : state.categories.map((c) => c.id);
+    const colors = [...new Set(dayEvents.flatMap((e) => e.categories))].filter((id) => wanted.includes(id)).map((id) => category(id)?.color).filter(Boolean);
+    const classes = ['cell', date === today && 'today', date === state.selected && 'selected', dayEvents.length && 'has-events'].filter(Boolean).join(' ');
+    const count = dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : '';
+    cells.push(
+      h('button', { class: classes, 'aria-label': `${formatDay(date)}${count ? ', ' + count : ''}`, 'aria-pressed': String(date === state.selected), onclick: () => selectDate(date) },
+        h('span', { class: 'num' }, day),
+        h('span', { class: 'dots' }, colors.map((color) => h('span', { class: 'dot', style: `background:${color}` }))),
+        h('span', { class: 'count' }, count)
+      )
+    );
+  }
+  $('#grid').replaceChildren(...cells);
+}
+
+function eventCard(event) {
+  const time = formatTime(event.start_time) + (event.end_time ? ` to ${formatTime(event.end_time)}` : '');
+  const matches = matchedKeywords(event);
+  const links = [];
+  const registration = safeUrl(event.registration_url);
+  if (registration) links.push(h('a', { href: registration.href, target: '_blank', rel: 'noopener noreferrer' }, 'Register'));
+  for (const source of event.sources || []) {
+    const url = safeUrl(source);
+    if (url) links.push(h('a', { href: url.href, target: '_blank', rel: 'noopener noreferrer' }, `Source: ${url.hostname.replace(/^www\./, '')}`));
+  }
+
+  return h('article', { class: 'event' },
+    h('div', { class: 'time' }, time),
+    h('h3', {}, event.name),
+    h('div', { class: 'meta' }, event.location),
+    event.organizer && h('div', { class: 'meta' }, `Organized by ${event.organizer}`),
+    event.price && h('div', { class: 'meta' }, event.price),
+    event.description && h('p', { class: 'desc' }, event.description),
+    matches.length > 0 && h('div', { class: 'why' }, `Matches your interest in ${matches.join(', ')}`),
+    h('div', { class: 'chips' },
+      event.categories.map((id) => {
+        const c = category(id);
+        return c && h('span', { class: 'chip' }, h('span', { class: 'dot', style: `background:${c.color}` }), c.name);
+      }),
+      h('span', { class: `chip status ${event.verification}` }, event.sample ? 'Sample' : VERIFICATION_LABELS[event.verification] || 'Unverified')
+    ),
+    links.length > 0 && h('div', { class: 'links' }, links)
+  );
+}
+
+function renderPanel(events) {
+  const panel = $('#panel');
+  if (state.query.trim()) {
+    const nodes = [h('h2', {}, `Results for "${state.query.trim()}"`), h('p', { class: 'muted' }, `${events.length} matching event${events.length === 1 ? '' : 's'}`)];
+    let last = null;
+    for (const event of events) {
+      if (event.date !== last) nodes.push(h('div', { class: 'date-label' }, formatDay(event.date)));
+      last = event.date;
+      nodes.push(eventCard(event));
+    }
+    if (!events.length) nodes.push(h('p', { class: 'empty' }, 'Nothing matches that search.'));
+    panel.replaceChildren(...nodes);
+    return;
+  }
+
+  const dayEvents = events.filter((e) => e.date === state.selected);
+  panel.replaceChildren(
+    h('h2', {}, formatDay(state.selected)),
+    h('p', { class: 'muted' }, dayEvents.length ? `${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'} for you` : 'Nothing on your calendar this day'),
+    ...(dayEvents.length ? dayEvents.map(eventCard) : [h('p', { class: 'empty' }, 'Pick a highlighted day to see its events.')])
+  );
+}
+
+function render() {
+  const events = visibleEvents();
+  renderLegend();
+  renderCalendar(events);
+  renderPanel(events);
+}
+
+function selectDate(date) {
+  state.selected = date;
+  const d = parseIso(date);
+  state.year = d.getFullYear();
+  state.month = d.getMonth();
+  render();
+}
+
+function shiftMonth(delta) {
+  const d = new Date(state.year, state.month + delta, 1);
+  state.year = d.getFullYear();
+  state.month = d.getMonth();
+  render();
+}
+
+// ---------- data ----------
+
+async function getJson(url, options) {
+  const res = await fetch(url, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  return body;
+}
+
+function setBanner(message) {
+  const banner = $('#banner');
+  banner.hidden = !message;
+  banner.textContent = message || '';
+}
+
+async function loadEvents() {
+  const data = await getJson('/api/events');
+  state.events = data.events;
+  state.sample = data.sample;
+  render();
+}
+
+async function refreshStatus() {
+  const status = await getJson('/api/status');
+  const button = $('#refresh');
+  button.disabled = status.running || !status.hasKeys;
+  button.textContent = status.running ? 'Refreshing…' : 'Refresh events';
+  button.title = status.hasKeys ? 'Search the web for new events' : 'Add API keys to .env to enable discovery';
+
+  if (status.running) setBanner(`Discovering events. ${status.progress || ''}`);
+  else if (status.error) setBanner(`Discovery failed: ${status.error}`);
+  else if (status.lastResult?.errors?.length) setBanner(`Discovery finished with problems: ${status.lastResult.errors[0]}`);
+  else if (state.sample && !status.hasKeys) setBanner('Showing sample events. To discover real ones, add your Tavily and Anthropic keys to .env and restart (see README.md).');
+  else if (state.sample) setBanner('Showing sample events. Press "Refresh events" to discover real ones.');
+  else if (status.lastRun) setBanner(`Events last updated ${new Date(status.lastRun).toLocaleString()}.`);
+  else setBanner('');
+  return status;
+}
+
+async function pollDiscovery() {
+  const status = await refreshStatus();
+  if (status.running) return setTimeout(pollDiscovery, 2000);
+  await loadEvents();
+  await refreshStatus();
+}
+
+// ---------- startup ----------
+
+async function init() {
+  const config = await getJson('/api/config');
+  state.categories = config.categories;
+  state.prefs = loadPrefs();
+
+  $('#prev').addEventListener('click', () => shiftMonth(-1));
+  $('#next').addEventListener('click', () => shiftMonth(1));
+  $('#today').addEventListener('click', () => selectDate(iso(new Date())));
+  $('#open-prefs').addEventListener('click', openPrefs);
+  $('#search').addEventListener('input', (e) => {
+    state.query = e.target.value;
+    render();
+  });
+  $('#prefs-form').addEventListener('submit', () => {
+    const categories = [...document.querySelectorAll('#prefs-categories input:checked')].map((input) => input.value);
+    const keywords = $('#prefs-keywords').value.split(',').map((k) => k.trim()).filter(Boolean);
+    savePrefs({ categories, keywords });
+    render();
+  });
+  $('#refresh').addEventListener('click', async () => {
+    try {
+      await getJson('/api/discover', { method: 'POST' });
+      pollDiscovery();
+    } catch (err) {
+      setBanner(err.message);
+    }
+  });
+
+  await loadEvents();
+  const status = await refreshStatus();
+  if (status.running) pollDiscovery();
+  if (!state.prefs) openPrefs(); // first visit: ask for interests
+}
+
+init().catch((err) => setBanner(`Could not load Peach Cal: ${err.message}`));

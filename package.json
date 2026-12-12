@@ -1,0 +1,13 @@
+{
+  "name": "peach-cal",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Personalized local events calendar for Atlanta ITP",
+  "scripts": {
+    "start": "node server.js",
+    "discover": "node discover.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
